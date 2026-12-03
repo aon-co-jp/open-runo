@@ -16,7 +16,7 @@
 //!
 //! Two real tools are exposed, both backed by production code paths (not
 //! MCP-only stubs): `health_check` (same logic as `GET /health`) and
-//! `self_issue_api_key` (same logic as `POST /api/keys/self-issue`) --
+//! `self_issue_api_key` (same logic as `Admin/SelfIssueKey`) --
 //! letting an MCP client obtain a working API key for this server's REST
 //! API without a human ever typing one, the same "no human key
 //! management" property `KeyGuardian` already provides over HTTP.
@@ -91,7 +91,7 @@ fn prompts_list_result() -> Value {
         "prompts": [
             {
                 "name": "summarize_api",
-                "description": "Ask the model to summarize this server's REST API surface, sourced from its live OpenAPI 3.0 document.",
+                "description": "Ask the model to summarize this server's API surface, sourced from its live OpenAPI 3.0 document.",
                 "arguments": [],
             },
         ]
@@ -107,13 +107,13 @@ fn get_prompt(name: &str) -> Result<Value, String> {
         "summarize_api" => {
             let spec = crate::openapi::spec();
             Ok(json!({
-                "description": "Summarize this server's REST API surface from its OpenAPI 3.0 document.",
+                "description": "Summarize this server's API surface from its OpenAPI 3.0 document.",
                 "messages": [{
                     "role": "user",
                     "content": {
                         "type": "text",
                         "text": format!(
-                            "Please summarize the REST API described by the following OpenAPI 3.0 document. \
+                            "Please summarize the Connect API described by the following OpenAPI 3.0 document. \
                              List the endpoints grouped by resource, and call out which ones are read-only \
                              versus state-changing:\n\n{spec}"
                         ),
@@ -127,7 +127,7 @@ fn get_prompt(name: &str) -> Result<Value, String> {
 
 /// `resources/list`: the two read-only resources this server exposes,
 /// both backed by real production data (not MCP-only fixtures) -- the
-/// same OpenAPI spec `GET /api/openapi.json` serves, and the same health
+/// same OpenAPI spec `GET /openapi.json` serves, and the same health
 /// status `GET /health` serves.
 fn resources_list_result() -> Value {
     json!({
@@ -135,7 +135,7 @@ fn resources_list_result() -> Value {
             {
                 "uri": "openapi://spec",
                 "name": "OpenAPI specification",
-                "description": "This server's REST API described as OpenAPI 3.0 -- the same document GET /api/openapi.json serves.",
+                "description": "This server's Connect API described as OpenAPI 3.0 -- the same document GET /openapi.json serves.",
                 "mimeType": "application/json",
             },
             {
@@ -183,7 +183,7 @@ fn tools_list_result() -> Value {
             },
             {
                 "name": "self_issue_api_key",
-                "description": "Obtain a working X-Api-Key for this server's REST API, scoped to the developer role and expiring after 24 hours. No human key management required -- the same self-issue mechanism POST /api/keys/self-issue exposes over plain REST.",
+                "description": "Obtain a working X-Api-Key for this server's Connect API, scoped to the developer role and expiring after 24 hours. No human key management required -- the same self-issue mechanism Admin/SelfIssueKey exposes over Connect.",
                 "inputSchema": { "type": "object", "properties": {} },
             },
         ]
@@ -282,7 +282,7 @@ async fn dispatch(state: &Arc<AppState>, guardian: &Arc<KeyGuardian>, req: JsonR
 }
 
 /// `POST /mcp` — the MCP Streamable HTTP transport's single endpoint. No
-/// auth required to reach it (mirrors `/api/keys/self-issue`'s own
+/// auth required to reach it (mirrors `Admin/SelfIssueKey`'s own
 /// no-auth stance): an MCP client's very first call is `initialize`,
 /// before it has any credential, and `self_issue_api_key` exists
 /// specifically to bootstrap one from here.
