@@ -354,3 +354,7 @@ Contribution は [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください�
 **日本語**: `POST /open_runo.admin.Admin/<Method>`(34メソッド、版なし)を追加しました。一覧は [docs/CONNECT_API.md](docs/CONNECT_API.md)。router と gateway の試験は成功。**未了**: CLI・画面の移行と、旧 REST 経路の削除。
 
 **English**: Added `POST /open_runo.admin.Admin/<Method>` (34 versionless methods); see [docs/CONNECT_API.md](docs/CONNECT_API.md). Router and gateway tests pass. **Open**: moving the CLI and web UI, then removing the old REST routes.
+
+## 2026-12-03 旧 REST 経路の削除 / Old REST routes removed
+**日本語**: 旧 `/api/...` の経路を削除しました(残りは `/api/events` と WebSocket のみ)。呼び出しは `POST /open_runo.admin.Admin/<Method>`、仕様は `GET /openapi.json` です。CLI と画面は移行済みで、画面はブラウザで操作して確認しました。試験はルーター166件ほかが成功。この文書の古い `/api/...` の記述は履歴です。
+**English**: The old `/api/...` routes are gone (only `/api/events` and the WebSockets remain). Call `POST /open_runo.admin.Admin/<Method>`; the description is at `GET /openapi.json`. The CLI and web UI have moved; the UI was exercised in a browser. Router tests (166) and the others pass. Older `/api/...` mentions in this file are history.
