@@ -1453,3 +1453,9 @@ open-web-serverがApache＋Nginxのハイブリッド仕様のWebサーバーと
 **日本語**: `cargo update` で `Cargo.lock` を互換範囲の最新へ更新し、`cargo test --workspace` は400件成功(失敗0、WSL Ubuntu-24.04)。毎日の `cargo audit`(`.github/workflows/audit.yml`)を追加。版の指定の変更が必要な指摘や、修正版の無い指摘は残っています。本番の入れ替えはしていません。
 
 **English**: `Cargo.lock` updated to the latest compatible versions with `cargo update`; `cargo test --workspace` passes 400 tests (0 failed, WSL Ubuntu-24.04). Added a daily `cargo audit` workflow. Advisories that need manifest changes, or have no fix, remain. Production was not swapped.
+
+## 2026-12-03 Connect 入口の追加 / Connect entrance added
+
+**日本語**: `POST /open_runo.admin.Admin/<Method>`(34メソッド、版なし)を追加しました。一覧は [docs/CONNECT_API.md](docs/CONNECT_API.md)。router と gateway の試験は成功。**未了**: CLI・画面の移行と、旧 REST 経路の削除。
+
+**English**: Added `POST /open_runo.admin.Admin/<Method>` (34 versionless methods); see [docs/CONNECT_API.md](docs/CONNECT_API.md). Router and gateway tests pass. **Open**: moving the CLI and web UI, then removing the old REST routes.

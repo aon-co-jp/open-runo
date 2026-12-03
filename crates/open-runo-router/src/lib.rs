@@ -26,6 +26,7 @@
 #![recursion_limit = "256"]
 
 pub mod acme;
+pub mod connect;
 pub mod audit;
 pub mod auth_hyper;
 pub mod edfs;
@@ -103,7 +104,56 @@ pub async fn build_hyper_app(state: Arc<AppState>, rate_limit_max: u32, rate_lim
         ))
     };
 
+    macro_rules! s { () => { Arc::clone(&state) } }
+    macro_rules! g { () => { Arc::clone(&guardian) } }
+    macro_rules! c { () => { Arc::clone(&page_cache) } }
+    macro_rules! ss { () => { Arc::clone(&state.sessions) } }
+    let rpc = |name, method, path_fields, query_fields, handler| connect::Rpc {
+        name,
+        method,
+        path_fields,
+        query_fields,
+        handler,
+    };
+    let rpcs = vec![
+        rpc("SelfIssueKey", Method::POST, &[], &[], handlers_hyper::self_issue_key_handler(s!(), g!())),
+        rpc("SessionLogin", Method::POST, &[], &[], handlers_hyper::session_login_handler(g!(), ss!())),
+        rpc("SessionLogout", Method::POST, &[], &[], handlers_hyper::session_logout_handler(ss!())),
+        rpc("RegisterSchema", Method::POST, &[], &[], handlers_hyper::register_schema_handler(s!(), g!())),
+        rpc("GetSchema", Method::GET, &["service"], &["stage", "namespace"], handlers_hyper::get_schema_handler(s!(), g!())),
+        rpc("GetSchemaHistory", Method::GET, &["service"], &["namespace"], handlers_hyper::get_schema_history_handler(s!(), g!())),
+        rpc("ComposeSchemas", Method::POST, &[], &[], handlers_hyper::compose_schemas_handler(s!(), g!())),
+        rpc("FederationStatus", Method::GET, &[], &[], handlers_hyper::federation_status_handler(s!(), g!())),
+        rpc("AiRoute", Method::POST, &[], &[], handlers_hyper::route_request_handler(s!(), g!())),
+        rpc("DbStatus", Method::GET, &[], &[], handlers_hyper::db_status_handler(s!(), g!())),
+        rpc("DbRouting", Method::GET, &[], &[], handlers_hyper::db_routing_handler(s!(), g!())),
+        rpc("DbList", Method::GET, &["table"], &[], handlers_hyper::db_list_handler(s!(), g!())),
+        rpc("DbGet", Method::GET, &["table", "key"], &[], handlers_hyper::db_get_handler(s!(), g!())),
+        rpc("DbGetAtCommit", Method::GET, &["table", "key", "commit_id"], &[], handlers_hyper::db_get_at_commit_handler(s!(), g!())),
+        rpc("DbPut", Method::PUT, &["table", "key"], &[], handlers_hyper::db_put_handler(s!(), g!())),
+        rpc("DbDelete", Method::DELETE, &["table", "key"], &[], handlers_hyper::db_delete_handler(s!(), g!())),
+        rpc("CachePurge", Method::POST, &[], &[], handlers_hyper::purge_page_handler(s!(), c!(), g!())),
+        rpc("CachePurgeAll", Method::POST, &[], &[], handlers_hyper::purge_all_pages_handler(s!(), c!(), g!())),
+        rpc("CacheAiStats", Method::GET, &[], &[], handlers_hyper::ai_stats_handler(s!(), c!(), g!())),
+        rpc("BackupExport", Method::POST, &[], &[], handlers_hyper::backup_export_handler(s!(), c!(), g!())),
+        rpc("BackupImport", Method::POST, &[], &[], handlers_hyper::backup_import_handler(s!(), g!())),
+        rpc("BackupRestoreLatest", Method::POST, &[], &[], handlers_hyper::backup_restore_latest_handler(s!(), g!())),
+        rpc("MigrateExportSql", Method::POST, &[], &[], handlers_hyper::migrate_export_sql_handler(s!(), g!())),
+        rpc("MigrateExportCsv", Method::POST, &[], &[], handlers_hyper::migrate_export_csv_handler(s!(), g!())),
+        rpc("IntegrityCheck", Method::POST, &[], &[], handlers_hyper::integrity_check_handler(s!(), g!())),
+        rpc("RegisterPersistedQuery", Method::POST, &[], &[], handlers_hyper::register_persisted_query_handler(s!(), g!())),
+        rpc("GetPersistedQuery", Method::GET, &["hash"], &[], handlers_hyper::get_persisted_query_handler(s!(), g!())),
+        rpc("UpsertFeatureFlag", Method::POST, &[], &[], handlers_hyper::feature_flag_upsert_handler(s!(), g!())),
+        rpc("ListFeatureFlags", Method::GET, &[], &[], handlers_hyper::feature_flag_list_handler(s!(), g!())),
+        rpc("GetFeatureFlag", Method::GET, &["name"], &[], handlers_hyper::feature_flag_get_handler(s!(), g!())),
+        rpc("DeleteFeatureFlag", Method::DELETE, &["name"], &[], handlers_hyper::feature_flag_delete_handler(s!(), g!())),
+        rpc("EvaluateFeatureFlag", Method::GET, &["name"], &["bucket_key"], handlers_hyper::feature_flag_evaluate_handler(s!(), g!())),
+        rpc("RequestsPerMonth", Method::GET, &[], &[], handlers_hyper::requests_per_month_handler(s!(), g!())),
+        rpc("OperationsSummary", Method::GET, &[], &[], handlers_hyper::operations_summary_handler(s!(), g!())),
+    ];
+
     Router::new()
+        .route(Method::POST, "/open_runo.admin.Admin/:method", wrap(connect::handler(rpcs)))
         .route(Method::GET, "/health", wrap(hyper_compat::health_handler(Arc::clone(&state))))
         .route(Method::GET, "/healthz", wrap(hyper_compat::health_handler(Arc::clone(&state))))
         .route(Method::GET, "/api/openapi.json", wrap(openapi::openapi_handler()))
@@ -507,6 +557,51 @@ mod hyper_app_tests {
         assert_eq!(resp.status(), reqwest::StatusCode::OK);
         assert!(resp.headers().contains_key("access-control-allow-origin"));
         assert!(resp.headers().contains_key("access-control-allow-headers"));
+    }
+
+    #[tokio::test]
+    async fn connect_entrance_shares_auth_and_handlers() {
+        let app = build_hyper_app(Arc::new(AppState::new()), 1_000, 60).await;
+        let (addr, _handle) = hyper_compat::serve(app, "127.0.0.1:0".parse().unwrap())
+            .await
+            .expect("bind ephemeral port");
+        let client = reqwest::Client::new();
+        let call = |method: &str, key: Option<&str>, body: serde_json::Value| {
+            let mut r = client.post(format!("http://{addr}{}{method}", connect::PREFIX)).json(&body);
+            if let Some(k) = key {
+                r = r.header("x-api-key", k);
+            }
+            async move {
+                let resp = r.send().await.expect("request should succeed");
+                let status = resp.status().as_u16();
+                (status, resp.json::<serde_json::Value>().await.unwrap_or_default())
+            }
+        };
+        let empty = serde_json::json!({});
+
+        let (status, body) = call("FederationStatus", None, empty.clone()).await;
+        assert_eq!((status, body["code"].as_str()), (401, Some("unauthenticated")));
+        assert_eq!(call("FederationStatus", Some("test-key"), empty.clone()).await.0, 200);
+
+        let reg = serde_json::json!({"service_name": "users", "sdl": "type User { id: ID! }", "stage": "local"});
+        assert!(call("RegisterSchema", Some("test-key"), reg).await.0 < 300);
+        let (status, body) =
+            call("GetSchema", Some("test-key"), serde_json::json!({"service": "users", "stage": "local"})).await;
+        assert_eq!((status, body["service_name"].as_str()), (200, Some("users")));
+
+        let (status, body) = call("GetSchema", Some("test-key"), empty.clone()).await;
+        assert_eq!((status, body["code"].as_str()), (400, Some("invalid_argument")));
+        assert_eq!(call("NoSuchMethod", Some("test-key"), empty).await.0, 501);
+
+        // Only JSON POSTs reach a handler (a plain cross-site form post cannot).
+        let resp = client
+            .post(format!("http://{addr}{}FederationStatus", connect::PREFIX))
+            .header("x-api-key", "test-key")
+            .body("{}")
+            .send()
+            .await
+            .expect("request should succeed");
+        assert_eq!(resp.status().as_u16(), 415);
     }
 
     #[tokio::test]
