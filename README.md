@@ -83,10 +83,9 @@ tokio/hyper で自前実装しています。
   FederatedBackend で社内分散 DB を 1 つに統合運用(TOML 1 枚で
   members/routes/broadcast を宣言する設定ファイル読み込みにも対応)
 - ⚡ **VersionlessAPI** — `/v1 /v2` を作らない互換性ルールエンジン
-- 📎 **Multipart ファイルアップロード** — 手書き RFC 7578 パーサー、
-  `POST /api/schemas/upload` でSDLファイルを直接アップロード
+- 📎 **SDL ファイルの登録** — 画面でファイルを読み、`Admin/RegisterSchema` で送る
 - 🍪 **Cookie/セッション + CSRF** — `X-Api-Key` に追加する認証経路、
-  `POST /api/session/login`/`logout`、CSRF二重送信トークン検証
+  `Admin/SessionLogin`/`SessionLogout`、CSRF二重送信トークン検証
 - 🔒 **TLS終端**(`tls` feature、rustls) — リバースプロキシ不要で
   直接HTTPS配信可能
 - 🖥️ **デスクトップ管理アプリ**(Tauri非依存・互換UI、Rust→WebAssembly、
@@ -114,8 +113,8 @@ curl -X POST http://localhost:8080/graphql \
      -d '{"query":"{ health }"}'
 
 # スキーマ登録（管理用エンドポイント。アプリの API ではありません）
-curl -X POST http://localhost:8080/api/schemas \
-     -H 'x-api-key: dev-key' \
+curl -X POST http://localhost:8080/open_runo.admin.Admin/RegisterSchema \
+     -H 'x-api-key: dev-key' -H 'content-type: application/json' \
      -d '{"service_name":"users","sdl":"type User { id: ID! }"}'
 ```
 
