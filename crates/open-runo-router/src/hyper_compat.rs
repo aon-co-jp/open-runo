@@ -26,7 +26,9 @@ use std::sync::Arc;
 /// Boxed so both fixed bodies (`json_response`) and streamed ones
 /// (`sse_response`) can share a single `Response` type.
 pub type Body = BoxBody<Bytes, Infallible>;
-pub type Request = HyperRequest<Incoming>;
+/// Boxed (not `Incoming`) so `connect` can rebuild a request with a new body.
+pub type ReqBody = BoxBody<Bytes, hyper::Error>;
+pub type Request = HyperRequest<ReqBody>;
 pub type Response = HyperResponse<Body>;
 pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 pub type Handler = Arc<dyn Fn(Request, Params) -> BoxFuture<Response> + Send + Sync>;
@@ -811,7 +813,8 @@ pub async fn serve_with_shutdown(
             };
             let io = TokioIo::new(stream);
             let router = Arc::clone(&router);
-            let service = hyper::service::service_fn(move |req: Request| {
+            let service = hyper::service::service_fn(move |req: HyperRequest<Incoming>| {
+                    let req: Request = req.map(BodyExt::boxed);
                 let router = Arc::clone(&router);
                 async move { Ok::<_, std::convert::Infallible>(router.dispatch(req).await) }
             });
@@ -935,7 +938,8 @@ pub mod tls {
                         Err(_) => return,
                     };
                     let io = TokioIo::new(tls_stream);
-                    let service = hyper::service::service_fn(move |req: Request| {
+                    let service = hyper::service::service_fn(move |req: HyperRequest<Incoming>| {
+                    let req: Request = req.map(BodyExt::boxed);
                         let router = Arc::clone(&router);
                         async move { Ok::<Response, std::convert::Infallible>(router.dispatch(req).await) }
                     });
