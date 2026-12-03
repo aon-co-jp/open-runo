@@ -28,7 +28,6 @@ sqlx = { workspace = true, optional = true }
 
 # ── NoSQL ────────────────────────────────────────────────────────────────────
 mongodb   = { version = "3",  optional = true }
-surrealdb = { version = "2",  optional = true }
 
 # ── キャッシュ / KV ───────────────────────────────────────────────────────────
 redis          = { version = "0.27", features = ["tokio-comp", "connection-manager"], optional = true }
@@ -48,7 +47,6 @@ aruaru     = ["dep:sqlx", "sqlx/postgres"]  # aruaru-db :5433 (pgwire)
 cockroach  = ["dep:sqlx", "sqlx/postgres"]  # CockroachDB (pgwire 互換)
 yugabyte   = ["dep:sqlx", "sqlx/postgres"]  # YugabyteDB (pgwire 互換)
 mongodb    = ["dep:mongodb"]                # MongoDB :27017
-surrealdb  = ["dep:surrealdb"]             # SurrealDB (Rust ネイティブ)
 redis      = ["dep:redis", "dep:deadpool-redis"]  # Redis / KeyDB / DragonflyDB
 clickhouse = ["dep:clickhouse"]            # ClickHouse 列指向分析
 
