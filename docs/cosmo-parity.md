@@ -1,3 +1,5 @@
+> **2026-12-03**: このドキュメントの `/api/...` の記述は旧 REST のもので、経路は削除済みです。現在の呼び方は [CONNECT_API.md](CONNECT_API.md) を参照してください。 / The `/api/...` routes described here were removed; see [CONNECT_API.md](CONNECT_API.md).
+
 # Cosmo 互換ロードマップ — open-runo を GraphQL ファーストへ
 
 > **仕様変更日**: 2026-07-03

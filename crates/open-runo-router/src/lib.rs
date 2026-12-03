@@ -56,7 +56,7 @@ pub fn bind_addr(config: &Config) -> &str {
 // ── App builder (hyper_compat) ───────────────────────────────────────────
 
 /// Build the poem-free [`hyper_compat::Router`] for the gateway. Registers
-/// every REST/SCIM/SSE handler, wrapped in CORS + rate-limit + tracing (in
+/// the Connect, SCIM and SSE handlers, wrapped in CORS + rate-limit + tracing (in
 /// that order, outermost first). GraphQL Subscriptions over WebSocket are
 /// not available here (see `open-runo-gateway`'s `graphql_hyper` module
 /// doc comment); everything else runs poem-free.
@@ -156,7 +156,7 @@ pub async fn build_hyper_app(state: Arc<AppState>, rate_limit_max: u32, rate_lim
         .route(Method::POST, "/open_runo.admin.Admin/:method", wrap(connect::handler(rpcs)))
         .route(Method::GET, "/health", wrap(hyper_compat::health_handler(Arc::clone(&state))))
         .route(Method::GET, "/healthz", wrap(hyper_compat::health_handler(Arc::clone(&state))))
-        .route(Method::GET, "/api/openapi.json", wrap(openapi::openapi_handler()))
+        .route(Method::GET, "/openapi.json", wrap(openapi::openapi_handler()))
         .route(
             Method::GET,
             "/.well-known/acme-challenge/:token",
@@ -164,153 +164,8 @@ pub async fn build_hyper_app(state: Arc<AppState>, rate_limit_max: u32, rate_lim
         )
         .route(
             Method::POST,
-            "/api/keys/self-issue",
-            wrap(handlers_hyper::self_issue_key_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
             "/mcp",
             wrap(mcp::mcp_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/session/login",
-            wrap(handlers_hyper::session_login_handler(Arc::clone(&guardian), Arc::clone(&state.sessions))),
-        )
-        .route(
-            Method::POST,
-            "/api/session/logout",
-            wrap(handlers_hyper::session_logout_handler(Arc::clone(&state.sessions))),
-        )
-        .route(
-            Method::POST,
-            "/api/schemas",
-            wrap(handlers_hyper::register_schema_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/schemas/upload",
-            wrap(handlers_hyper::register_schema_upload_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/schemas/upload-raw",
-            wrap(handlers_hyper::register_schema_upload_raw_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/schemas/:service",
-            wrap(handlers_hyper::get_schema_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/schemas/:service/history",
-            wrap(handlers_hyper::get_schema_history_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/federation/compose",
-            wrap(handlers_hyper::compose_schemas_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/federation/status",
-            wrap(handlers_hyper::federation_status_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/ai/route",
-            wrap(handlers_hyper::route_request_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/db/status",
-            wrap(handlers_hyper::db_status_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/db/routing",
-            wrap(handlers_hyper::db_routing_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/db/:table",
-            wrap(handlers_hyper::db_list_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/db/:table/:key",
-            wrap(handlers_hyper::db_get_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/db/:table/:key/at/:commit_id",
-            wrap(handlers_hyper::db_get_at_commit_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::PUT,
-            "/api/db/:table/:key",
-            wrap(handlers_hyper::db_put_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::DELETE,
-            "/api/db/:table/:key",
-            wrap(handlers_hyper::db_delete_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/cache/purge",
-            wrap(handlers_hyper::purge_page_handler(Arc::clone(&state), Arc::clone(&page_cache), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/cache/purge-all",
-            wrap(handlers_hyper::purge_all_pages_handler(Arc::clone(&state), Arc::clone(&page_cache), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/cache/ai-stats",
-            wrap(handlers_hyper::ai_stats_handler(Arc::clone(&state), Arc::clone(&page_cache), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/backup/export",
-            wrap(handlers_hyper::backup_export_handler(Arc::clone(&state), Arc::clone(&page_cache), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/backup/import",
-            wrap(handlers_hyper::backup_import_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/backup/restore-latest",
-            wrap(handlers_hyper::backup_restore_latest_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/migrate/export-sql",
-            wrap(handlers_hyper::migrate_export_sql_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/migrate/export-csv",
-            wrap(handlers_hyper::migrate_export_csv_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/integrity/check",
-            wrap(handlers_hyper::integrity_check_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::POST,
-            "/api/persisted-queries",
-            wrap(handlers_hyper::register_persisted_query_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/persisted-queries/:hash",
-            wrap(handlers_hyper::get_persisted_query_handler(Arc::clone(&state), Arc::clone(&guardian))),
         )
         .route(
             Method::GET,
@@ -380,43 +235,7 @@ pub async fn build_hyper_app(state: Arc<AppState>, rate_limit_max: u32, rate_lim
             "/api/ws-events",
             handlers_hyper::ws_events_handler(Arc::clone(&state), Arc::clone(&guardian)),
         )
-        .route(
-            Method::POST,
-            "/api/feature-flags",
-            wrap(handlers_hyper::feature_flag_upsert_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/feature-flags",
-            wrap(handlers_hyper::feature_flag_list_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/feature-flags/:name",
-            wrap(handlers_hyper::feature_flag_get_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::DELETE,
-            "/api/feature-flags/:name",
-            wrap(handlers_hyper::feature_flag_delete_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/feature-flags/:name/evaluate",
-            wrap(handlers_hyper::feature_flag_evaluate_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        // ── Analytics (docs/cosmo-parity.md 4a: monthly request-count
         // metering + Cosmo Studio-style operation latency/error-rate) ────
-        .route(
-            Method::GET,
-            "/api/analytics/requests-per-month",
-            wrap(handlers_hyper::requests_per_month_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
-        .route(
-            Method::GET,
-            "/api/analytics/operations",
-            wrap(handlers_hyper::operations_summary_handler(Arc::clone(&state), Arc::clone(&guardian))),
-        )
         // ── WASM frontend bundle (apps/desktop-wasm/www) ─────────────────
         // Directory is configurable via OPEN_RUNO_STATIC_DIR so the
         // binary can be run from any working directory; defaults to the
@@ -511,14 +330,16 @@ mod hyper_app_tests {
         assert_eq!(resp.status(), reqwest::StatusCode::OK);
 
         let resp = client
-            .get(format!("http://{addr}/api/federation/status"))
+            .post(format!("http://{addr}{}FederationStatus", connect::PREFIX))
+            .json(&serde_json::json!({}))
             .send()
             .await
             .expect("request should succeed");
         assert_eq!(resp.status(), reqwest::StatusCode::UNAUTHORIZED);
 
         let resp = client
-            .get(format!("http://{addr}/api/federation/status"))
+            .post(format!("http://{addr}{}FederationStatus", connect::PREFIX))
+            .json(&serde_json::json!({}))
             .header("x-api-key", "test-key")
             .send()
             .await
@@ -547,9 +368,9 @@ mod hyper_app_tests {
             .expect("bind ephemeral port");
 
         let resp = reqwest::Client::new()
-            .request(reqwest::Method::OPTIONS, format!("http://{addr}/api/federation/status"))
+            .request(reqwest::Method::OPTIONS, format!("http://{addr}{}FederationStatus", connect::PREFIX))
             .header("origin", "https://example.com")
-            .header("access-control-request-method", "GET")
+            .header("access-control-request-method", "POST")
             .header("access-control-request-headers", "x-api-key")
             .send()
             .await

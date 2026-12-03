@@ -1,13 +1,13 @@
-//! OpenAPI 3.0 spec for the REST admin surface.
+//! OpenAPI 3.0 description of the Connect admin surface (plus SCIM, health and the event stream).
 //!
 //! Poem itself ships a `poem-openapi` crate that auto-generates specs from
 //! typed handlers via macros; this crate doesn't depend on Poem, so this
 //! is a hand-written equivalent — a static `serde_json::Value` describing
-//! every REST path, matching the endpoint table in `lib.rs`'s doc comment.
+//! every method, matching the endpoint table in `lib.rs`'s doc comment.
 //! It gives the same practical benefit (import into Postman/Insomnia,
 //! generate client SDKs, browse in any Swagger UI) without macro machinery.
 //! GraphQL already has interactive docs via GraphiQL (`GET /graphql`);
-//! this closes the equivalent gap for the REST side.
+//! this closes the equivalent gap for the Connect side.
 //!
 //! `components.schemas` is *generated*, not hand-written, from
 //! `open-runo-api-types`'s `schemars::JsonSchema` derives (see
@@ -17,7 +17,7 @@
 //! 2026-07-11) on the JS/TS side too: a caller running this spec through
 //! `openapi-typescript` or similar gets real field-level types straight
 //! from the server's actual Rust structs, not hand-maintained (and
-//! driftable) copies. The other ~25 endpoints still have hand-written
+//! driftable) copies. The other methods still have hand-written
 //! `description`-only responses; see `docs/api-examples.md` for the plan
 //! to extend this to the rest of the surface.
 
@@ -127,14 +127,6 @@ fn typed_response(description: &str, schema_ref: &str) -> Value {
     })
 }
 
-/// A `requestBody` typed via `$ref` to a `components.schemas` entry.
-fn typed_request_body(schema_ref: &str) -> Value {
-    json!({
-        "required": true,
-        "content": { "application/json": { "schema": { "$ref": format!("#/components/schemas/{schema_ref}") } } }
-    })
-}
-
 /// Merge `extra` responses into `standard_error_responses()`, `extra`
 /// taking priority on key collisions (there shouldn't be any in practice
 /// -- callers use this for endpoint-specific 2xx/4xx codes alongside the
@@ -152,16 +144,73 @@ fn with_standard_errors(extra: Value) -> Value {
     Value::Object(responses)
 }
 
+/// Every Connect method: (name, summary, string fields, typed request schema, typed response schema).
+const METHODS: &[(&str, &str, &[&str], Option<&str>, Option<&str>)] = &[
+    ("SelfIssueKey", "Issue a short-lived developer API key (no auth)", &[], None, None),
+    ("SessionLogin", "Exchange an API key for a session cookie", &[], None, None),
+    ("SessionLogout", "End the session", &[], None, None),
+    ("RegisterSchema", "Register a schema version", &[], Some("RegisterSchemaRequest"), Some("SchemaVersion")),
+    ("GetSchema", "Latest schema for a service", &["service", "stage", "namespace"], None, Some("SchemaVersion")),
+    ("GetSchemaHistory", "Full schema version history", &["service", "namespace"], None, Some("SchemaHistoryResponse")),
+    ("ComposeSchemas", "Compose service schemas into a federated graph", &[], None, None),
+    ("FederationStatus", "Current composed schema summary", &[], None, Some("FederationStatusResponse")),
+    ("AiRoute", "Select the best AI provider for a request", &[], None, None),
+    ("DbStatus", "DUAL DATABASE backend name and health", &[], None, Some("DbStatusResponse")),
+    ("DbRouting", "Per-table routing decisions", &[], None, Some("DbRoutingInfo")),
+    ("DbList", "List all records in a table", &["table"], None, Some("DbRecordListResponse")),
+    ("DbGet", "Get one record", &["table", "key"], None, Some("DbRecordResponse")),
+    ("DbGetAtCommit", "Get one record as of a commit", &["table", "key", "commit_id"], None, None),
+    ("DbPut", "Upsert a record", &["table", "key"], Some("DbUpsertRequest"), Some("DbRecordResponse")),
+    ("DbDelete", "Delete a record", &["table", "key"], None, Some("DbDeleteResponse")),
+    ("CachePurge", "Purge one HTML page from the cache", &[], None, None),
+    ("CachePurgeAll", "Purge the entire HTML page cache", &[], None, None),
+    ("CacheAiStats", "Cache predictor stats", &[], None, None),
+    ("BackupExport", "Export a portable backup", &[], None, None),
+    ("BackupImport", "Import a portable backup", &[], None, None),
+    ("BackupRestoreLatest", "Restore from the newest backup", &[], None, None),
+    ("MigrateExportSql", "SQL dump for engine migration", &[], None, None),
+    ("MigrateExportCsv", "CSV export", &[], None, None),
+    ("IntegrityCheck", "Two-database reconciliation", &[], None, None),
+    ("RegisterPersistedQuery", "Register a trusted GraphQL document", &[], None, None),
+    ("GetPersistedQuery", "Fetch a registered document by hash", &["hash"], None, None),
+    ("UpsertFeatureFlag", "Create or update a feature flag", &[], Some("FeatureFlagRequest"), Some("FeatureFlagResponse")),
+    ("ListFeatureFlags", "List all feature flags", &[], None, Some("FeatureFlagListResponse")),
+    ("GetFeatureFlag", "Fetch a feature flag", &["name"], None, Some("FeatureFlagResponse")),
+    ("DeleteFeatureFlag", "Delete a feature flag", &["name"], None, None),
+    ("EvaluateFeatureFlag", "Evaluate a flag for a bucket key", &["name", "bucket_key"], None, Some("FeatureFlagEvaluationResponse")),
+    ("RequestsPerMonth", "Monthly request counts", &[], None, None),
+    ("OperationsSummary", "Per-operation latency and error rate", &[], None, None),
+];
+
+fn connect_operation(name: &str, summary: &str, fields: &[&str], request: Option<&str>, response: Option<&str>) -> Value {
+    let props: Map<String, Value> = fields.iter().map(|f| ((*f).to_string(), json!({ "type": "string" }))).collect();
+    let plain = json!({ "type": "object", "properties": props });
+    let schema = match request {
+        Some(r) if fields.is_empty() => json!({ "$ref": format!("#/components/schemas/{r}") }),
+        Some(r) => json!({ "allOf": [{ "$ref": format!("#/components/schemas/{r}") }, plain] }),
+        None => plain,
+    };
+    let ok = response.map_or_else(|| json!({ "description": "OK" }), |r| typed_response("OK", r));
+    let mut post = json!({
+        "operationId": name,
+        "summary": summary,
+        "requestBody": { "required": true, "content": { "application/json": { "schema": schema } } },
+        "responses": with_standard_errors(json!({ "200": ok }))
+    });
+    post["security"] = if name == "SelfIssueKey" { json!([]) } else { api_key_security() };
+    json!({ "post": post })
+}
+
 /// `pub(crate)` (not just `fn`) so `mcp.rs` can expose this same spec as an
-/// MCP resource without going through the `GET /api/openapi.json` HTTP
+/// MCP resource without going through the `GET /openapi.json` HTTP
 /// handler -- one source of truth for the spec body, two ways to reach it.
 pub(crate) fn spec() -> Value {
-    json!({
+    let mut doc = json!({
         "openapi": "3.0.3",
         "info": {
-            "title": "open-runo REST API",
+            "title": "open-runo Connect API",
             "version": env!("CARGO_PKG_VERSION"),
-            "description": "REST admin surface for open-runo-router. GraphQL Federation is served separately at POST /graphql (GraphiQL at GET /graphql)."
+            "description": "Connect admin surface (POST, JSON) for open-runo-router. GraphQL Federation is served separately at POST /graphql (GraphiQL at GET /graphql)."
         },
         "components": {
             "securitySchemes": {
@@ -193,134 +242,6 @@ pub(crate) fn spec() -> Value {
             "/healthz": {
                 "get": { "summary": "Kubernetes-style health alias", "security": [], "responses": { "200": { "description": "OK" } } }
             },
-            "/api/schemas": {
-                "post": {
-                    "summary": "Register a schema version",
-                    "security": api_key_security(),
-                    "requestBody": typed_request_body("RegisterSchemaRequest"),
-                    "responses": with_standard_errors(json!({
-                        "200": typed_response("Registered", "SchemaVersion"),
-                        "422": { "description": "Validation failed" }
-                    }))
-                }
-            },
-            "/api/schemas/{service}": {
-                "get": {
-                    "summary": "Latest schema for a service",
-                    "security": api_key_security(),
-                    "parameters": [{ "name": "service", "in": "path", "required": true, "schema": { "type": "string" } }],
-                    "responses": with_standard_errors(json!({
-                        "200": typed_response("OK", "SchemaVersion"),
-                        "404": { "description": "Not found" }
-                    }))
-                }
-            },
-            "/api/schemas/{service}/history": {
-                "get": {
-                    "summary": "Full schema version history",
-                    "security": api_key_security(),
-                    "parameters": [{ "name": "service", "in": "path", "required": true, "schema": { "type": "string" } }],
-                    "responses": with_standard_errors(json!({ "200": typed_response("OK", "SchemaHistoryResponse") }))
-                }
-            },
-            "/api/federation/compose": {
-                "post": { "summary": "Compose service schemas into a federated graph", "security": api_key_security(), "responses": { "200": { "description": "Composed" } } }
-            },
-            "/api/federation/status": {
-                "get": {
-                    "summary": "Current composed schema summary",
-                    "security": api_key_security(),
-                    "responses": with_standard_errors(json!({ "200": typed_response("OK", "FederationStatusResponse") }))
-                }
-            },
-            "/api/ai/route": {
-                "post": { "summary": "Select the best AI provider for a request", "security": api_key_security(), "responses": { "200": { "description": "OK" } } }
-            },
-            "/api/db/status": {
-                "get": { "summary": "DUAL DATABASE backend name & health", "security": api_key_security(), "responses": with_standard_errors(json!({ "200": typed_response("OK", "DbStatusResponse") })) }
-            },
-            "/api/db/routing": {
-                "get": { "summary": "Per-table routing decisions", "security": api_key_security(), "responses": with_standard_errors(json!({ "200": typed_response("OK", "DbRoutingInfo") })) }
-            },
-            "/api/db/{table}": {
-                "get": { "summary": "List all records in a table", "security": api_key_security(), "parameters": [{ "name": "table", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": with_standard_errors(json!({ "200": typed_response("OK", "DbRecordListResponse") })) }
-            },
-            "/api/db/{table}/{key}": {
-                "get": { "summary": "Get one record", "security": api_key_security(), "parameters": [{ "name": "table", "in": "path", "required": true, "schema": { "type": "string" } }, { "name": "key", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": with_standard_errors(json!({ "200": typed_response("OK", "DbRecordResponse"), "404": { "description": "Not found" } })) },
-                "put": { "summary": "Upsert a record", "security": api_key_security(), "parameters": [{ "name": "table", "in": "path", "required": true, "schema": { "type": "string" } }, { "name": "key", "in": "path", "required": true, "schema": { "type": "string" } }], "requestBody": typed_request_body("DbUpsertRequest"), "responses": with_standard_errors(json!({ "200": typed_response("Saved", "DbRecordResponse") })) },
-                "delete": { "summary": "Delete a record", "security": api_key_security(), "parameters": [{ "name": "table", "in": "path", "required": true, "schema": { "type": "string" } }, { "name": "key", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": with_standard_errors(json!({ "200": typed_response("Deleted", "DbDeleteResponse") })) }
-            },
-            "/api/cache/purge": {
-                "post": { "summary": "Purge one HTML page from the cache", "security": api_key_security(), "responses": { "200": { "description": "Purged" } } }
-            },
-            "/api/cache/purge-all": {
-                "post": { "summary": "Purge the entire HTML page cache", "security": api_key_security(), "responses": { "200": { "description": "Purged" } } }
-            },
-            "/api/cache/ai-stats": {
-                "get": { "summary": "Self-learning cache predictor stats", "security": api_key_security(), "responses": { "200": { "description": "OK" } } }
-            },
-            "/api/backup/export": {
-                "post": { "summary": "Export a portable backup", "security": api_key_security(), "responses": { "200": { "description": "Exported" } } }
-            },
-            "/api/backup/import": {
-                "post": { "summary": "Import a portable backup", "security": api_key_security(), "responses": { "200": { "description": "Imported" } } }
-            },
-            "/api/backup/restore-latest": {
-                "post": { "summary": "Restore from the newest available backup", "security": api_key_security(), "responses": { "200": { "description": "Restored" }, "404": { "description": "No backup found" } } }
-            },
-            "/api/migrate/export-sql": {
-                "post": { "summary": "SQL dump for engine migration (postgres/mysql/generic)", "security": api_key_security(), "responses": { "200": { "description": "OK" } } }
-            },
-            "/api/migrate/export-csv": {
-                "post": { "summary": "CSV export for BI/Snowflake ingestion", "security": api_key_security(), "responses": { "200": { "description": "OK" } } }
-            },
-            "/api/integrity/check": {
-                "post": { "summary": "Two-database reconciliation, self-healing", "security": api_key_security(), "responses": { "200": { "description": "OK" } } }
-            },
-            "/api/persisted-queries": {
-                "post": { "summary": "Register a GraphQL document (Trusted Documents)", "security": api_key_security(), "responses": { "200": { "description": "Registered" } } }
-            },
-            "/api/persisted-queries/{hash}": {
-                "get": { "summary": "Fetch a registered document by hash", "security": api_key_security(), "parameters": [{ "name": "hash", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "OK" }, "404": { "description": "Not found" } } }
-            },
-            "/api/feature-flags": {
-                "post": {
-                    "summary": "Create or update a feature flag (upsert, keyed by name)",
-                    "security": api_key_security(),
-                    "requestBody": typed_request_body("FeatureFlagRequest"),
-                    "responses": with_standard_errors(json!({ "200": typed_response("Upserted", "FeatureFlagResponse") }))
-                },
-                "get": {
-                    "summary": "List all feature flags",
-                    "security": api_key_security(),
-                    "responses": with_standard_errors(json!({ "200": typed_response("OK", "FeatureFlagListResponse") }))
-                }
-            },
-            "/api/feature-flags/{name}": {
-                "get": {
-                    "summary": "Fetch a feature flag",
-                    "security": api_key_security(),
-                    "parameters": [{ "name": "name", "in": "path", "required": true, "schema": { "type": "string" } }],
-                    "responses": with_standard_errors(json!({ "200": typed_response("OK", "FeatureFlagResponse"), "404": { "description": "Not found" } }))
-                },
-                "delete": {
-                    "summary": "Delete a feature flag",
-                    "security": api_key_security(),
-                    "parameters": [{ "name": "name", "in": "path", "required": true, "schema": { "type": "string" } }],
-                    "responses": with_standard_errors(json!({ "200": { "description": "Deleted" }, "404": { "description": "Not found" } }))
-                }
-            },
-            "/api/feature-flags/{name}/evaluate": {
-                "get": {
-                    "summary": "Evaluate a feature flag for a given bucket key (deterministic 0-100 rollout bucketing)",
-                    "security": api_key_security(),
-                    "parameters": [
-                        { "name": "name", "in": "path", "required": true, "schema": { "type": "string" } },
-                        { "name": "bucket_key", "in": "query", "required": true, "schema": { "type": "string" } }
-                    ],
-                    "responses": with_standard_errors(json!({ "200": typed_response("OK", "FeatureFlagEvaluationResponse"), "404": { "description": "Not found" } }))
-                }
-            },
             "/scim/v2/Users": {
                 "get": { "summary": "List SCIM users (RFC 7644)", "security": api_key_security(), "responses": { "200": { "description": "OK" } } },
                 "post": { "summary": "Create a SCIM user (auto-issues an API key)", "security": api_key_security(), "responses": { "201": { "description": "Created" }, "409": { "description": "userName already exists" } } }
@@ -343,10 +264,14 @@ pub(crate) fn spec() -> Value {
                 "get": { "summary": "Server-Sent Events stream of schema/federation changes", "security": api_key_security(), "responses": { "200": { "description": "text/event-stream" } } }
             }
         }
-    })
+    });
+    for (name, summary, fields, request, response) in METHODS {
+        doc["paths"][format!("{}{name}", crate::connect::PREFIX)] = connect_operation(name, summary, fields, *request, *response);
+    }
+    doc
 }
 
-/// `GET /api/openapi.json` — serves the static OpenAPI 3.0 document above.
+/// `GET /openapi.json` — serves the static OpenAPI 3.0 document above.
 /// No auth required (matches `/health`'s exemption — the spec itself
 /// contains no data, just endpoint shapes).
 pub fn openapi_handler() -> Handler {
@@ -356,141 +281,35 @@ pub fn openapi_handler() -> Handler {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hyper_compat::{serve, Router};
-    use hyper::Method;
+    use crate::hyper_compat::serve;
 
-    #[tokio::test]
-    async fn openapi_spec_is_valid_json_and_lists_known_paths() {
-        let router = Router::new().route(Method::GET, "/api/openapi.json", openapi_handler());
-        let (addr, _handle) = serve(router, "127.0.0.1:0".parse().unwrap())
-            .await
-            .expect("bind ephemeral port");
-
-        let resp = reqwest::Client::new()
-            .get(format!("http://{addr}/api/openapi.json"))
-            .send()
-            .await
-            .expect("request should succeed");
-        assert_eq!(resp.status(), reqwest::StatusCode::OK);
-        let body: Value = resp.json().await.expect("valid json body");
-        assert_eq!(body["openapi"], "3.0.3");
-        assert!(body["paths"]["/health"].is_object());
-        assert!(body["paths"]["/api/schemas"]["post"].is_object());
-        assert!(body["paths"]["/scim/v2/Users/{id}"]["delete"].is_object());
-        assert_eq!(
-            body["components"]["securitySchemes"]["ApiKeyAuth"]["name"],
-            "X-Api-Key"
-        );
-
-        // components.schemas is generated from open-runo-api-types, not
-        // hand-written -- assert the shapes came through correctly,
-        // including the nested-type $ref rewrite ($defs -> components/schemas).
-        let schemas = &body["components"]["schemas"];
-        assert_eq!(
-            schemas["SchemaVersion"]["properties"]["sdl"]["type"], "string",
-            "SchemaVersion should have every field of the real Rust struct, sdl included \
-             (this is exactly the field that was missing from the register response before \
-             open-runo-api-types existed)"
-        );
-        assert_eq!(
-            schemas["SchemaHistoryResponse"]["properties"]["versions"]["items"]["$ref"],
-            "#/components/schemas/SchemaVersion",
-            "nested-type refs must point at components/schemas, not schemars' own $defs"
-        );
-        assert!(schemas["RegisterSchemaRequest"]["properties"]["service_name"].is_object());
-        assert!(schemas["FederationStatusResponse"]["properties"]["type_count"].is_object());
-        assert!(schemas["RateLimitedResponse"]["properties"]["retry_after_secs"].is_object());
-        assert!(
-            schemas["SchemaVersion"].get("$schema").is_none(),
-            "the JSON-Schema-document-level $schema field shouldn't leak into an OpenAPI Schema Object"
-        );
-
-        // The 4 endpoints wired to typed schemas reference them by $ref,
-        // and all four (plus every other protected endpoint) share the
-        // same named 401/429 response components.
-        assert_eq!(
-            body["paths"]["/api/schemas"]["post"]["requestBody"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/RegisterSchemaRequest"
-        );
-        assert_eq!(
-            body["paths"]["/api/schemas"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/SchemaVersion"
-        );
-        assert_eq!(
-            body["paths"]["/api/schemas"]["post"]["responses"]["429"]["$ref"],
-            "#/components/responses/RateLimited"
-        );
-        assert_eq!(
-            body["components"]["responses"]["RateLimited"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/RateLimitedResponse"
-        );
+    #[test]
+    fn spec_describes_connect_methods_and_no_rest_paths() {
+        let body = spec();
+        assert!(body["paths"].as_object().unwrap().keys().all(|p| !p.starts_with("/api/") || p == "/api/events"));
+        let register = &body["paths"]["/open_runo.admin.Admin/RegisterSchema"]["post"];
+        assert_eq!(register["requestBody"]["content"]["application/json"]["schema"]["$ref"], "#/components/schemas/RegisterSchemaRequest");
+        assert_eq!(register["responses"]["429"]["$ref"], "#/components/responses/RateLimited");
+        assert!(body["components"]["schemas"]["SchemaVersion"]["properties"]["sdl"].is_object());
+        assert_eq!(METHODS.len(), 34);
     }
 
-    /// `docs/api-examples.md`'s "Coverage note" flagged DB CRUD and
-    /// feature flags as still `description`-only (2026-07-11); this test
-    /// pins the fix so it can't silently regress back to untyped.
+    /// Every documented method must exist on the real app (an unknown method answers 501).
     #[tokio::test]
-    async fn db_and_feature_flag_endpoints_are_typed_and_feature_flags_are_documented() {
-        let router = Router::new().route(Method::GET, "/api/openapi.json", openapi_handler());
-        let (addr, _handle) = serve(router, "127.0.0.1:0".parse().unwrap())
-            .await
-            .expect("bind ephemeral port");
-        let body: Value = reqwest::Client::new()
-            .get(format!("http://{addr}/api/openapi.json"))
-            .send()
-            .await
-            .expect("request should succeed")
-            .json()
-            .await
-            .expect("valid json body");
-
-        let schemas = &body["components"]["schemas"];
-        for name in [
-            "DbRecordItem",
-            "DbRecordListResponse",
-            "DbRecordResponse",
-            "DbUpsertRequest",
-            "DbDeleteResponse",
-            "DbStatusResponse",
-            "DbRoutingEntry",
-            "DbRoutingInfo",
-            "FeatureFlagRequest",
-            "FeatureFlagResponse",
-            "FeatureFlagListResponse",
-            "FeatureFlagEvaluationResponse",
-        ] {
-            assert!(schemas[name].is_object(), "components.schemas.{name} should exist");
+    async fn every_documented_method_is_served_and_old_routes_are_gone() {
+        let state = std::sync::Arc::new(crate::state::AppState::new());
+        let router = crate::build_hyper_app(state, 1000, 60).await;
+        let (addr, _handle) = serve(router, "127.0.0.1:0".parse().unwrap()).await.expect("bind");
+        let client = reqwest::Client::new();
+        for (name, ..) in METHODS {
+            let r = client.post(format!("http://{addr}{}{name}", crate::connect::PREFIX)).json(&json!({})).send().await.unwrap();
+            assert_ne!(r.status(), reqwest::StatusCode::NOT_IMPLEMENTED, "{name}");
         }
-
-        assert_eq!(
-            body["paths"]["/api/db/{table}"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/DbRecordListResponse"
-        );
-        assert_eq!(
-            body["paths"]["/api/db/{table}/{key}"]["put"]["requestBody"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/DbUpsertRequest"
-        );
-        assert_eq!(
-            body["paths"]["/api/db/{table}/{key}"]["delete"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/DbDeleteResponse"
-        );
-
-        // Feature flags were entirely absent from the OpenAPI paths before
-        // this fix, despite being a real, wired REST feature
-        // (`crates/open-runo-router/src/lib.rs` routes) with types already
-        // sitting unused in `open-runo-api-types`.
-        assert!(body["paths"]["/api/feature-flags"]["post"].is_object());
-        assert!(body["paths"]["/api/feature-flags"]["get"].is_object());
-        assert!(body["paths"]["/api/feature-flags/{name}"]["get"].is_object());
-        assert!(body["paths"]["/api/feature-flags/{name}"]["delete"].is_object());
-        assert!(body["paths"]["/api/feature-flags/{name}/evaluate"]["get"].is_object());
-        assert_eq!(
-            body["paths"]["/api/feature-flags"]["post"]["requestBody"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/FeatureFlagRequest"
-        );
-        assert_eq!(
-            body["paths"]["/api/feature-flags/{name}/evaluate"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/FeatureFlagEvaluationResponse"
-        );
+        for old in ["/api/schemas", "/api/federation/status", "/api/openapi.json", "/api/keys/self-issue"] {
+            let r = client.get(format!("http://{addr}{old}")).send().await.unwrap();
+            assert_eq!(r.status(), reqwest::StatusCode::NOT_FOUND, "{old}");
+        }
+        let r = client.get(format!("http://{addr}/openapi.json")).send().await.unwrap();
+        assert_eq!(r.status(), reqwest::StatusCode::OK);
     }
 }

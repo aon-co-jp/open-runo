@@ -1,10 +1,10 @@
 # Connect API (`POST /open_runo.admin.Admin/<Method>`)
 
-**日本語**: 版なし(Versionless)の単純呼び出しです。`content-type: application/json` の POST だけを受け付けます。認証は `x-api-key` かセッションで、旧 REST と同じ処理・同じ権限です。旧経路の `:名前` とクエリは、JSON の項目として渡します。残りの項目が本文です。失敗は `{"code","message"}` と対応する HTTP 状態で返ります。**旧 REST 経路は CLI と画面の移行後に削除する予定で、まだ残っています。** 対象外(規格で形が決まるもの): SCIM、ACME、`/mcp`、ヘルスチェック、静的ファイル、SSE / WebSocket、ファイルのアップロード(multipart)。
+**日本語**: 版なし(Versionless)の単純呼び出しです。`content-type: application/json` の POST だけを受け付けます。認証は `x-api-key` かセッションで、同じ権限検査を通ります。旧経路の `:名前` とクエリは、JSON の項目として渡します。残りの項目が本文です。失敗は `{"code","message"}` と対応する HTTP 状態で返ります。**旧 REST 経路は 2026-12-03 に削除しました(404)。** CLI と画面は Connect を使います。仕様は `GET /openapi.json` です。 対象外(規格で形が決まるもの): SCIM、ACME、`/mcp`、ヘルスチェック、静的ファイル、SSE / WebSocket(`/api/events`、`/api/ws-events`)。multipart アップロードは廃止し、SDL は `RegisterSchema` の項目で送ります。
 
-**English**: Versionless unary calls. Only `POST` with `content-type: application/json` is accepted. Auth is `x-api-key` or a session, using the same handlers and scopes as the old REST routes. Old `:name` path values and query values are JSON fields; the remaining fields form the body. Errors are `{"code","message"}` with a matching HTTP status. **The old REST routes still exist and will be removed after the CLI and web UI have moved.** Out of scope (shape fixed by a standard or transport): SCIM, ACME, `/mcp`, health checks, static files, SSE / WebSocket and multipart uploads.
+**English**: Versionless unary calls. Only `POST` with `content-type: application/json` is accepted. Auth is `x-api-key` or a session, with the same scope checks. Old `:name` path values and query values are JSON fields; the remaining fields form the body. Errors are `{"code","message"}` with a matching HTTP status. **The old REST routes were removed on 2026-12-03 (they answer 404).** The CLI and web UI use Connect. The description is at `GET /openapi.json`. Out of scope (shape fixed by a standard or transport): SCIM, ACME, `/mcp`, health checks, static files, SSE / WebSocket (`/api/events`, `/api/ws-events`). Multipart upload was removed; send the SDL as a field of `RegisterSchema`.
 
-| Method | path fields | query fields | replaces |
+| Method | path fields | query fields | replaced (removed) |
 |---|---|---|---|
 | `SelfIssueKey` | — | — | `POST /api/keys/self-issue` |
 | `SessionLogin` | — | — | `POST /api/session/login` |

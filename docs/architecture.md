@@ -1,3 +1,5 @@
+> **2026-12-03**: このドキュメントの `/api/...` の記述は旧 REST のもので、経路は削除済みです。現在の呼び方は [CONNECT_API.md](CONNECT_API.md) を参照してください。 / The `/api/...` routes described here were removed; see [CONNECT_API.md](CONNECT_API.md).
+
 # open-runo Architecture
 
 This document maps the conceptual architecture described in `README-Japan.md` /
