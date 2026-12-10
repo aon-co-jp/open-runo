@@ -374,10 +374,7 @@ pub fn db_put_handler(state: Arc<AppState>, guardian: Arc<KeyGuardian>) -> Handl
                 Err(resp) => return resp,
             };
 
-            let errors: Vec<String> = DB_UPSERT_REQUEST
-                .iter_errors(&raw)
-                .map(|e| format!("{} (at {})", e, e.instance_path))
-                .collect();
+            let errors: Vec<String> = crate::validation::violations(&DB_UPSERT_REQUEST, &raw);
             if !errors.is_empty() {
                 return json_response(
                     StatusCode::UNPROCESSABLE_ENTITY,
@@ -625,10 +622,7 @@ pub fn register_schema_handler(state: Arc<AppState>, guardian: Arc<KeyGuardian>)
                 Err(resp) => return resp,
             };
 
-            let errors: Vec<String> = REGISTER_SCHEMA_REQUEST
-                .iter_errors(&raw)
-                .map(|e| format!("{} (at {})", e, e.instance_path))
-                .collect();
+            let errors: Vec<String> = crate::validation::violations(&REGISTER_SCHEMA_REQUEST, &raw);
             if !errors.is_empty() {
                 return json_response(
                     StatusCode::UNPROCESSABLE_ENTITY,
@@ -1920,10 +1914,7 @@ pub fn feature_flag_upsert_handler(state: Arc<AppState>, guardian: Arc<KeyGuardi
                 Err(resp) => return resp,
             };
 
-            let errors: Vec<String> = FEATURE_FLAG_REQUEST
-                .iter_errors(&raw)
-                .map(|e| format!("{} (at {})", e, e.instance_path))
-                .collect();
+            let errors: Vec<String> = crate::validation::violations(&FEATURE_FLAG_REQUEST, &raw);
             if !errors.is_empty() {
                 return json_response(
                     StatusCode::UNPROCESSABLE_ENTITY,
