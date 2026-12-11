@@ -2406,10 +2406,10 @@ dependencies = [
 name = "open-runo-cli"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "clap",
  "open-runo-api-types",
  "reqwest 0.12.28",
+ "rstd-anyhow",
  "serde",
  "serde_json",
  "tokio",
@@ -2419,9 +2419,9 @@ dependencies = [
 name = "open-runo-core"
 version = "0.1.0"
 dependencies = [
- "anyhow",
+ "rstd-anyhow",
+ "rstd-thiserror",
  "serde",
- "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -2457,8 +2457,8 @@ dependencies = [
 name = "open-runo-federation"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "open-runo-core",
+ "rstd-anyhow",
  "serde",
 ]
 
@@ -2535,7 +2535,6 @@ dependencies = [
 name = "open-runo-router"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "async-trait",
  "bytes",
  "chrono",
@@ -2565,6 +2564,7 @@ dependencies = [
  "redis",
  "reqwest 0.12.28",
  "ring",
+ "rstd-anyhow",
  "rstd-jsonschema",
  "rustls",
  "rustls-pemfile",
@@ -2584,8 +2584,8 @@ dependencies = [
 name = "open-runo-rustjson"
 version = "0.1.0"
 dependencies = [
+ "rstd-thiserror",
  "serde_json",
- "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -3363,12 +3363,22 @@ version = "0.1.0"
 source = "git+https://github.com/aon-co-jp/RJSON#de6ec9684349c45f1ab743f0217046f842f16b85"
 
 [[package]]
+name = "rstd-anyhow"
+version = "0.1.0"
+source = "git+https://github.com/aon-co-jp/RStd#bb748fe4cae9a75ca66825cbed4669256011559e"
+
+[[package]]
 name = "rstd-jsonschema"
 version = "0.1.0"
-source = "git+https://github.com/aon-co-jp/RStd#0fb3729fb7aabe848fcba58e8a6cf2395cf9c821"
+source = "git+https://github.com/aon-co-jp/RStd#bb748fe4cae9a75ca66825cbed4669256011559e"
 dependencies = [
  "rjson",
 ]
+
+[[package]]
+name = "rstd-thiserror"
+version = "0.1.0"
+source = "git+https://github.com/aon-co-jp/RStd#bb748fe4cae9a75ca66825cbed4669256011559e"
 
 [[package]]
 name = "rustc-hash"
